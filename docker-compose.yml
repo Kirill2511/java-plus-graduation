@@ -24,10 +24,17 @@ services:
         condition: service_started
       config-server:
         condition: service_started
-      main-service:
+      user-service:
+        condition: service_started
+      event-service:
+        condition: service_started
+      request-service:
+        condition: service_started
+      comment-service:
         condition: service_started
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
 
   stats-server:
     build: ewm-stats-service/stats-server
@@ -44,6 +51,85 @@ services:
       - SPRING_DATASOURCE_USERNAME=stats
       - SPRING_DATASOURCE_PASSWORD=stats
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+
+  user-service:
+    build: core/user-service
+    image: user-service
+    depends_on:
+      users-db:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_started
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://users-db:5432/users
+      - SPRING_DATASOURCE_USERNAME=users
+      - SPRING_DATASOURCE_PASSWORD=users
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+
+  event-service:
+    build: core/event-service
+    image: event-service
+    depends_on:
+      events-db:
+        condition: service_healthy
+      stats-server:
+        condition: service_started
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_started
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://events-db:5432/events
+      - SPRING_DATASOURCE_USERNAME=events
+      - SPRING_DATASOURCE_PASSWORD=events
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+
+  request-service:
+    build: core/request-service
+    image: request-service
+    depends_on:
+      requests-db:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      event-service:
+        condition: service_started
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_started
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://requests-db:5432/requests
+      - SPRING_DATASOURCE_USERNAME=requests
+      - SPRING_DATASOURCE_PASSWORD=requests
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
+
+  comment-service:
+    build: core/comment-service
+    image: comment-service
+    depends_on:
+      comments-db:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      event-service:
+        condition: service_started
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_started
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://comments-db:5432/comments
+      - SPRING_DATASOURCE_USERNAME=comments
+      - SPRING_DATASOURCE_PASSWORD=comments
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server:8888
 
   stats-db:
     image: postgres:16.1
@@ -59,32 +145,56 @@ services:
       interval: 5s
       retries: 10
 
-  main-service:
-    build: core/main-service
-    image: main-service
-    depends_on:
-      ewm-db:
-        condition: service_healthy
-      stats-server:
-        condition: service_started
-      discovery-server:
-        condition: service_started
-      config-server:
-        condition: service_started
-    environment:
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://ewm-db:5432/ewm
-      - SPRING_DATASOURCE_USERNAME=ewm
-      - SPRING_DATASOURCE_PASSWORD=ewm
-      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
-
-  ewm-db:
+  users-db:
     image: postgres:16.1
     ports:
-      - "5432:5432"
+      - "5434:5432"
     environment:
-      - POSTGRES_DB=ewm
-      - POSTGRES_USER=ewm
-      - POSTGRES_PASSWORD=ewm
+      - POSTGRES_DB=users
+      - POSTGRES_USER=users
+      - POSTGRES_PASSWORD=users
+    healthcheck:
+      test: pg_isready -q -d $$POSTGRES_DB -U $$POSTGRES_USER
+      timeout: 5s
+      interval: 5s
+      retries: 10
+
+  events-db:
+    image: postgres:16.1
+    ports:
+      - "5435:5432"
+    environment:
+      - POSTGRES_DB=events
+      - POSTGRES_USER=events
+      - POSTGRES_PASSWORD=events
+    healthcheck:
+      test: pg_isready -q -d $$POSTGRES_DB -U $$POSTGRES_USER
+      timeout: 5s
+      interval: 5s
+      retries: 10
+
+  requests-db:
+    image: postgres:16.1
+    ports:
+      - "5436:5432"
+    environment:
+      - POSTGRES_DB=requests
+      - POSTGRES_USER=requests
+      - POSTGRES_PASSWORD=requests
+    healthcheck:
+      test: pg_isready -q -d $$POSTGRES_DB -U $$POSTGRES_USER
+      timeout: 5s
+      interval: 5s
+      retries: 10
+
+  comments-db:
+    image: postgres:16.1
+    ports:
+      - "5437:5432"
+    environment:
+      - POSTGRES_DB=comments
+      - POSTGRES_USER=comments
+      - POSTGRES_PASSWORD=comments
     healthcheck:
       test: pg_isready -q -d $$POSTGRES_DB -U $$POSTGRES_USER
       timeout: 5s
