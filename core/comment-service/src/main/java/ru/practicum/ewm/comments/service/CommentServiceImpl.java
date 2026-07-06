@@ -296,7 +296,7 @@ public class CommentServiceImpl implements CommentService {
         EventShortDto event = new EventShortDto();
         event.setId(eventId);
         event.setConfirmedRequests(0);
-        event.setViews(0L);
+        event.setRating(0.0);
         return event;
     }
 

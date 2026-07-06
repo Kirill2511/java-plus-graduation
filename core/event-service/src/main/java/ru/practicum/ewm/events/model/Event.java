@@ -63,7 +63,7 @@ public class Event {
     @Embedded
     private Location location;
 
-    @Builder.Default
     @Column(nullable = false)
-    private Long views = 0L;
+    @Builder.Default
+    private Double rating = 0.0;
 }

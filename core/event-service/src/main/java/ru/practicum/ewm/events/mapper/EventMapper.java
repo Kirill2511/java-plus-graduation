@@ -33,7 +33,7 @@ public class EventMapper {
         event.setEventDate(newEventDto.getEventDate());
         event.setState(EventState.PENDING);
         event.setCreatedOn(LocalDateTime.now());
-        event.setViews(0L);
+        event.setRating(0.0);
         if (newEventDto.getLocation() != null) {
             ru.practicum.ewm.events.model.Location loc = new ru.practicum.ewm.events.model.Location();
             loc.setLat(newEventDto.getLocation().getLat());
@@ -61,14 +61,14 @@ public class EventMapper {
     }
 
     public static EventShortDto toEventShortDto(Event event) {
-        return toEventShortDto(event, userStub(event.getInitiatorId()), 0L, event.getViews());
+        return toEventShortDto(event, userStub(event.getInitiatorId()), 0L, event.getRating());
     }
 
     public static EventShortDto toEventShortDto(Event event, UserShortDto initiator, long confirmedRequests) {
-        return toEventShortDto(event, initiator, confirmedRequests, event.getViews());
+        return toEventShortDto(event, initiator, confirmedRequests, event.getRating());
     }
 
-    public static EventShortDto toEventShortDto(Event event, UserShortDto initiator, long confirmedRequests, long views) {
+    public static EventShortDto toEventShortDto(Event event, UserShortDto initiator, long confirmedRequests, double rating) {
         EventShortDto dto = new EventShortDto();
         dto.setId(event.getId());
         dto.setTitle(event.getTitle());
@@ -82,16 +82,16 @@ public class EventMapper {
         dto.setPaid(event.getPaid());
         dto.setEventDate(event.getEventDate());
         dto.setConfirmedRequests((int) confirmedRequests);
-        dto.setViews(views);
+        dto.setRating(rating);
         dto.setInitiator(initiator);
         return dto;
     }
 
     public static EventFullDto toEventFullDto(Event event) {
-        return toEventFullDto(event, userStub(event.getInitiatorId()), 0L, event.getViews());
+        return toEventFullDto(event, userStub(event.getInitiatorId()), 0L, event.getRating());
     }
 
-    public static EventFullDto toEventFullDto(Event event, UserShortDto initiator, long confirmedRequests, long views) {
+    public static EventFullDto toEventFullDto(Event event, UserShortDto initiator, long confirmedRequests, double rating) {
         EventFullDto dto = new EventFullDto();
         dto.setId(event.getId());
         dto.setTitle(event.getTitle());
@@ -111,7 +111,7 @@ public class EventMapper {
         dto.setPublishedOn(event.getPublishedOn());
         dto.setState(event.getState());
         dto.setConfirmedRequests((int) confirmedRequests);
-        dto.setViews(views);
+        dto.setRating(rating);
         dto.setInitiator(initiator);
         if (event.getLocation() != null) {
             Location loc = new Location();

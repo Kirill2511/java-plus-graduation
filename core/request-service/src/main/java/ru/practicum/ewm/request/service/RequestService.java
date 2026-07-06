@@ -20,6 +20,8 @@ public interface RequestService {
                                                        EventRequestStatusUpdateRequest request);
 
     List<EventRequestCountDto> getConfirmedCounts(List<Long> eventIds);
+
+    boolean hasConfirmedRequest(Long userId, Long eventId);
 }
 
 

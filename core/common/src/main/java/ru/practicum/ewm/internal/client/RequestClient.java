@@ -12,4 +12,7 @@ public interface RequestClient {
 
     @GetMapping("/internal/requests/counts")
     List<EventRequestCountDto> getConfirmedCounts(@RequestParam("eventIds") List<Long> eventIds);
+
+    @GetMapping("/internal/requests/confirmed")
+    Boolean hasConfirmedRequest(@RequestParam("userId") Long userId, @RequestParam("eventId") Long eventId);
 }

@@ -1,118 +1,106 @@
 package ru.practicum.client;
 
-import org.springframework.cloud.client.ServiceInstance;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.retry.backoff.FixedBackOffPolicy;
-import org.springframework.retry.policy.MaxAttemptsRetryPolicy;
-import org.springframework.retry.support.RetryTemplate;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
-import ru.practicum.dto.EndpointHitDto;
-import ru.practicum.dto.ViewStatsDto;
+import com.google.protobuf.Timestamp;
+import net.devh.boot.grpc.client.inject.GrpcClient;
+import org.springframework.stereotype.Component;
+import ru.practicum.ewm.stats.proto.collector.UserActionControllerGrpc;
+import ru.practicum.ewm.stats.proto.dashboard.RecommendationsControllerGrpc;
+import ru.practicum.ewm.stats.proto.message.ActionTypeProto;
+import ru.practicum.ewm.stats.proto.message.InteractionsCountRequestProto;
+import ru.practicum.ewm.stats.proto.message.RecommendedEventProto;
+import ru.practicum.ewm.stats.proto.message.SimilarEventsRequestProto;
+import ru.practicum.ewm.stats.proto.message.UserActionProto;
+import ru.practicum.ewm.stats.proto.message.UserPredictionsRequestProto;
 
-import java.net.URI;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
+import java.time.Instant;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Spliterators;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
+@Component
 public class StatsClient {
+    @GrpcClient("collector")
+    private UserActionControllerGrpc.UserActionControllerBlockingStub collectorClient;
 
-    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    @GrpcClient("analyzer")
+    private RecommendationsControllerGrpc.RecommendationsControllerBlockingStub analyzerClient;
 
-    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
-    private static final int DEFAULT_READ_TIMEOUT_MS = 10_000;
-    private static final long DEFAULT_BACK_OFF_PERIOD_MS = 3_000L;
-    private static final int DEFAULT_MAX_ATTEMPTS = 3;
-
-    private final RestTemplate restTemplate;
-    private final DiscoveryClient discoveryClient;
-    private final RetryTemplate retryTemplate;
-    private final String statsServiceId;
-
-    public StatsClient(String statsServiceId, DiscoveryClient discoveryClient,
-                       RetryTemplate retryTemplate, RestTemplate restTemplate) {
-        if (statsServiceId == null || statsServiceId.isBlank()) {
-            throw new IllegalArgumentException("statsServiceId must not be blank");
-        }
-        if (discoveryClient == null) {
-            throw new IllegalArgumentException("discoveryClient must not be null");
-        }
-        if (retryTemplate == null) {
-            throw new IllegalArgumentException("retryTemplate must not be null");
-        }
-        if (restTemplate == null) {
-            throw new IllegalArgumentException("restTemplate must not be null");
-        }
-        this.restTemplate = restTemplate;
-        this.discoveryClient = discoveryClient;
-        this.retryTemplate = retryTemplate;
-        this.statsServiceId = statsServiceId;
+    public void sendView(long userId, long eventId) {
+        sendAction(userId, eventId, ActionTypeProto.ACTION_VIEW);
     }
 
-    public static StatsClient create(String statsServiceId, DiscoveryClient discoveryClient) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(DEFAULT_CONNECT_TIMEOUT_MS);
-        factory.setReadTimeout(DEFAULT_READ_TIMEOUT_MS);
-        return new StatsClient(statsServiceId, discoveryClient, defaultRetryTemplate(), new RestTemplate(factory));
+    public void sendRegister(long userId, long eventId) {
+        sendAction(userId, eventId, ActionTypeProto.ACTION_REGISTER);
     }
 
-    public ResponseEntity<Object> saveHit(EndpointHitDto hitDto) {
-        return restTemplate.postForEntity(makeUri("/hit"), hitDto, Object.class);
+    public void sendLike(long userId, long eventId) {
+        sendAction(userId, eventId, ActionTypeProto.ACTION_LIKE);
     }
 
-    public List<ViewStatsDto> getStats(LocalDateTime start, LocalDateTime end,
-                                       List<String> uris, boolean unique) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromUri(makeUri("/stats"))
-                .queryParam("start", start.format(FORMATTER))
-                .queryParam("end", end.format(FORMATTER))
-                .queryParam("unique", unique);
+    public List<RecommendationDto> getRecommendationsForUser(long userId, int maxResults) {
+        UserPredictionsRequestProto request = UserPredictionsRequestProto.newBuilder()
+                .setUserId(userId)
+                .setMaxResults(maxResults)
+                .build();
 
-        if (uris != null && !uris.isEmpty()) {
-            builder.queryParam("uris", uris.toArray());
+        return asStream(analyzerClient.getRecommendationsForUser(request))
+                .map(this::toDto)
+                .toList();
+    }
+
+    public List<RecommendationDto> getSimilarEvents(long eventId, long userId, int maxResults) {
+        SimilarEventsRequestProto request = SimilarEventsRequestProto.newBuilder()
+                .setEventId(eventId)
+                .setUserId(userId)
+                .setMaxResults(maxResults)
+                .build();
+
+        return asStream(analyzerClient.getSimilarEvents(request))
+                .map(this::toDto)
+                .toList();
+    }
+
+    public Map<Long, Double> getInteractionsCount(List<Long> eventIds) {
+        if (eventIds == null || eventIds.isEmpty()) {
+            return Map.of();
         }
 
-        ViewStatsDto[] response = restTemplate.getForObject(builder.build(false).toUri(), ViewStatsDto[].class);
-        return response != null ? Arrays.asList(response) : List.of();
+        InteractionsCountRequestProto request = InteractionsCountRequestProto.newBuilder()
+                .addAllEventId(eventIds)
+                .build();
+
+        Map<Long, Double> result = new LinkedHashMap<>();
+        asStream(analyzerClient.getInteractionsCount(request))
+                .forEach(event -> result.put(event.getEventId(), event.getScore()));
+        return result;
     }
 
-    private URI makeUri(String path) {
-        ServiceInstance instance = retryTemplate.execute(context -> getInstance());
-        return UriComponentsBuilder.fromUri(instance.getUri())
-                .path(path)
-                .build(false)
-                .toUri();
+    private void sendAction(long userId, long eventId, ActionTypeProto actionType) {
+        collectorClient.collectUserAction(UserActionProto.newBuilder()
+                .setUserId(userId)
+                .setEventId(eventId)
+                .setActionType(actionType)
+                .setTimestamp(now())
+                .build());
     }
 
-    private ServiceInstance getInstance() {
-        try {
-            List<ServiceInstance> instances = discoveryClient.getInstances(statsServiceId);
-            if (instances.isEmpty()) {
-                throw new StatsServerUnavailableException(
-                        "Stats service instance not found by id: " + statsServiceId);
-            }
-            return instances.getFirst();
-        } catch (StatsServerUnavailableException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new StatsServerUnavailableException(
-                    "Failed to discover stats service by id: " + statsServiceId, exception);
-        }
+    private RecommendationDto toDto(RecommendedEventProto event) {
+        return new RecommendationDto(event.getEventId(), event.getScore());
     }
 
-    private static RetryTemplate defaultRetryTemplate() {
-        RetryTemplate retryTemplate = new RetryTemplate();
+    private Timestamp now() {
+        Instant now = Instant.now();
+        return Timestamp.newBuilder()
+                .setSeconds(now.getEpochSecond())
+                .setNanos(now.getNano())
+                .build();
+    }
 
-        FixedBackOffPolicy fixedBackOffPolicy = new FixedBackOffPolicy();
-        fixedBackOffPolicy.setBackOffPeriod(DEFAULT_BACK_OFF_PERIOD_MS);
-        retryTemplate.setBackOffPolicy(fixedBackOffPolicy);
-
-        MaxAttemptsRetryPolicy retryPolicy = new MaxAttemptsRetryPolicy();
-        retryPolicy.setMaxAttempts(DEFAULT_MAX_ATTEMPTS);
-        retryTemplate.setRetryPolicy(retryPolicy);
-
-        return retryTemplate;
+    private Stream<RecommendedEventProto> asStream(Iterator<RecommendedEventProto> iterator) {
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(iterator, 0), false);
     }
 }
