@@ -2,17 +2,63 @@ package ru.practicum.ewm.events.mapper;
 
 import lombok.experimental.UtilityClass;
 import ru.practicum.ewm.categories.dto.CategoryDto;
+import ru.practicum.ewm.categories.model.Category;
 import ru.practicum.ewm.error.BadRequestException;
 import ru.practicum.ewm.events.dto.Location;
 import ru.practicum.ewm.events.dto.EventFullDto;
 import ru.practicum.ewm.events.dto.EventShortDto;
+import ru.practicum.ewm.events.dto.NewEventDto;
 import ru.practicum.ewm.events.dto.UpdateEventUserRequest;
 import ru.practicum.ewm.events.model.EventState;
 import ru.practicum.ewm.events.model.Event;
+import ru.practicum.ewm.internal.EventParticipationDto;
+import ru.practicum.ewm.user.dto.UserDto;
 import ru.practicum.ewm.user.dto.UserShortDto;
+
+import java.time.LocalDateTime;
 
 @UtilityClass
 public class EventMapper {
+
+    public static Event toEvent(NewEventDto newEventDto, Category category, UserShortDto initiator) {
+        Event event = new Event();
+        event.setTitle(newEventDto.getTitle());
+        event.setAnnotation(newEventDto.getAnnotation());
+        event.setDescription(newEventDto.getDescription());
+        event.setInitiatorId(initiator.getId());
+        event.setCategory(category);
+        event.setPaid(newEventDto.getPaid() != null ? newEventDto.getPaid() : false);
+        event.setParticipantLimit(newEventDto.getParticipantLimit() != null ? newEventDto.getParticipantLimit() : 0);
+        event.setRequestModeration(newEventDto.getRequestModeration() != null ? newEventDto.getRequestModeration() : true);
+        event.setEventDate(newEventDto.getEventDate());
+        event.setState(EventState.PENDING);
+        event.setCreatedOn(LocalDateTime.now());
+        event.setViews(0L);
+        if (newEventDto.getLocation() != null) {
+            ru.practicum.ewm.events.model.Location loc = new ru.practicum.ewm.events.model.Location();
+            loc.setLat(newEventDto.getLocation().getLat());
+            loc.setLon(newEventDto.getLocation().getLon());
+            event.setLocation(loc);
+        }
+        return event;
+    }
+
+    public static EventParticipationDto toEventParticipationDto(Event event) {
+        return EventParticipationDto.builder()
+                .id(event.getId())
+                .initiatorId(event.getInitiatorId())
+                .state(event.getState())
+                .participantLimit(event.getParticipantLimit())
+                .requestModeration(event.getRequestModeration())
+                .build();
+    }
+
+    public static UserShortDto toUserShortDto(UserDto user) {
+        UserShortDto dto = new UserShortDto();
+        dto.setId(user.getId());
+        dto.setName(user.getName());
+        return dto;
+    }
 
     public static EventShortDto toEventShortDto(Event event) {
         return toEventShortDto(event, userStub(event.getInitiatorId()), 0L, event.getViews());

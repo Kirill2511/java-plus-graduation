@@ -51,29 +51,11 @@ public class EventPrivateServiceImpl implements EventPrivateService {
     public EventFullDto addEvent(Long userId, NewEventDto newEventDto) {
         validateEventDate(newEventDto.getEventDate());
 
-        UserShortDto initiator = toShort(requireUser(userId));
+        UserShortDto initiator = EventMapper.toUserShortDto(requireUser(userId));
         Category category = categoryRepository.findById(newEventDto.getCategoryId())
                 .orElseThrow(() -> new NotFoundException("Category with id=" + newEventDto.getCategoryId() + " was not found"));
 
-        Event event = new Event();
-        event.setTitle(newEventDto.getTitle());
-        event.setAnnotation(newEventDto.getAnnotation());
-        event.setDescription(newEventDto.getDescription());
-        event.setInitiatorId(initiator.getId());
-        event.setCategory(category);
-        event.setPaid(newEventDto.getPaid() != null ? newEventDto.getPaid() : false);
-        event.setParticipantLimit(newEventDto.getParticipantLimit() != null ? newEventDto.getParticipantLimit() : 0);
-        event.setRequestModeration(newEventDto.getRequestModeration() != null ? newEventDto.getRequestModeration() : true);
-        event.setEventDate(newEventDto.getEventDate());
-        event.setState(EventState.PENDING);
-        event.setCreatedOn(LocalDateTime.now());
-        event.setViews(0L);
-        if (newEventDto.getLocation() != null) {
-            ru.practicum.ewm.events.model.Location loc = new ru.practicum.ewm.events.model.Location();
-            loc.setLat(newEventDto.getLocation().getLat());
-            loc.setLon(newEventDto.getLocation().getLon());
-            event.setLocation(loc);
-        }
+        Event event = EventMapper.toEvent(newEventDto, category, initiator);
 
         return EventMapper.toEventFullDto(eventRepository.save(event), initiator, 0L, 0L);
     }
@@ -128,13 +110,6 @@ public class EventPrivateServiceImpl implements EventPrivateService {
         } catch (FeignException e) {
             throw new ConflictException("User service is unavailable");
         }
-    }
-
-    private UserShortDto toShort(UserDto user) {
-        UserShortDto dto = new UserShortDto();
-        dto.setId(user.getId());
-        dto.setName(user.getName());
-        return dto;
     }
 
     private void validateEventDate(LocalDateTime eventDate) {
