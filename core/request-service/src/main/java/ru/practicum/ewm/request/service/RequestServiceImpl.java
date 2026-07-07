@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.practicum.client.StatsClient;
 import ru.practicum.ewm.error.ConflictException;
 import ru.practicum.ewm.error.NotFoundException;
 import ru.practicum.ewm.events.dto.EventRequestStatusUpdateRequest;
@@ -32,6 +33,7 @@ public class RequestServiceImpl implements RequestService {
     private final RequestRepository requestRepository;
     private final UserClient userClient;
     private final EventsClient eventsClient;
+    private final StatsClient statsClient;
 
     @Override
     @Transactional
@@ -72,7 +74,9 @@ public class RequestServiceImpl implements RequestService {
                 .eventId(eventId)
                 .build();
 
-        return RequestMapper.toRequestDto(requestRepository.save(request));
+        Request savedRequest = requestRepository.save(request);
+        sendRegister(userId, eventId);
+        return RequestMapper.toRequestDto(savedRequest);
     }
 
     @Override
@@ -140,6 +144,19 @@ public class RequestServiceImpl implements RequestService {
             return List.of();
         }
         return requestRepository.countByEventIdsAndStatus(eventIds, StatusRequest.CONFIRMED);
+    }
+
+    @Override
+    public boolean hasConfirmedRequest(Long userId, Long eventId) {
+        return requestRepository.existsByRequesterIdAndEventIdAndStatus(userId, eventId, StatusRequest.CONFIRMED);
+    }
+
+    private void sendRegister(long userId, long eventId) {
+        try {
+            statsClient.sendRegister(userId, eventId);
+        } catch (Exception exception) {
+            log.warn("Failed to send REGISTER action for user={} event={}: {}", userId, eventId, exception.getMessage());
+        }
     }
 
     private void requireUser(long userId) {

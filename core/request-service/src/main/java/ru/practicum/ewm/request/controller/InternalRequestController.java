@@ -20,4 +20,9 @@ public class InternalRequestController {
     public List<EventRequestCountDto> getConfirmedCounts(@RequestParam List<Long> eventIds) {
         return requestService.getConfirmedCounts(eventIds);
     }
+
+    @GetMapping("/confirmed")
+    public Boolean hasConfirmedRequest(@RequestParam Long userId, @RequestParam Long eventId) {
+        return requestService.hasConfirmedRequest(userId, eventId);
+    }
 }
